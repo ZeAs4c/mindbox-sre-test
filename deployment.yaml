@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+spec:
+  replicas: 5  # 4 нужно для нагрузки + 1 для отказоустойчивости
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1  # максимум 1 под может быть недоступен
+      maxSurge: 1        # можно создать +1 под при обновлении
+
+  selector:
+    matchLabels:
+      app: web-app
+
+  template:
+    metadata:
+      labels:
+        app: web-app
+
+    spec:
+      containers:
+        - name: web-app
+          image: nginx:latest  # заглушка
+
+          resources:
+            requests:
+              cpu: "100m"     # минимальное потребление
+              memory: "128Mi"
+            limits:
+              cpu: "500m"     # буст на старте
+              memory: "256Mi"
+
+          ports:
+            - containerPort: 80
+
+          # Ждём пока приложение стартанёт (5-10 сек)
+          startupProbe:
+            httpGet:
+              path: /
+              port: 80
+            failureThreshold: 10
+            periodSeconds: 1
+
+          # Когда можно принимать трафик
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+          # Проверка "жив ли контейнер"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+      # Равномерное распределение по зонам
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: web-app
+
+      # Не размещать поды на одной ноде
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: web-app

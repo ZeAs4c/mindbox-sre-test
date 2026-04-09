@@ -1,0 +1,17 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web-app-pdb
+spec:
+  # Минимальное количество подов, которое должно быть доступно
+  # У нас всего 5 реплик, и 4 нужны для обработки пиковой нагрузки
+  # => не позволяем Kubernetes уронить больше 1 пода одновременно
+  minAvailable: 4
+
+  selector:
+    matchLabels:
+      # Применяется к подам нашего приложения
+      app: web-app
+
+  # Важно: PDB защищает только от voluntary disruptions
+  # (например, drain ноды), но не спасает от падения ноды/зоны

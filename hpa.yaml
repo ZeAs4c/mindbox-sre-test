@@ -1,0 +1,59 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web-app-hpa
+spec:
+  scaleTargetRef:
+    # Указываем, что автоскейлим именно Deployment
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web-app
+
+  # Минимальное количество подов
+  # Ночью нагрузка сильно падает, поэтому уменьшаем до 2
+  # (оставляем >1 для отказоустойчивости)
+  minReplicas: 2
+
+  # Максимальное количество подов
+  # Пиковая нагрузка держится на 4 подах
+  # Добавляем запас (+2), чтобы выдерживать всплески
+  maxReplicas: 6
+
+  metrics:
+    - type: Resource
+      resource:
+        # Используем CPU как основной сигнал нагрузки
+        name: cpu
+        target:
+          type: Utilization
+
+          # Целевой уровень загрузки CPU
+          # 60% выбрано как баланс:
+          # - ниже → быстрее масштабирование, но больше ресурсов
+          # - выше → экономия, но риск деградации
+          averageUtilization: 60
+
+  behavior:
+    # Настройка поведения масштабирования (очень крутая штука)
+    scaleUp:
+      # Быстро реагируем на рост нагрузки
+      stabilizationWindowSeconds: 0
+
+      policies:
+        # Можно добавить не более 2 подов за раз
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+
+    scaleDown:
+      # Замедляем уменьшение, чтобы не "дёргаться"
+      stabilizationWindowSeconds: 300
+
+      policies:
+        # Уменьшаем не более чем на 1 под за шаг
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+
+# HPA работает на основе requests CPU,
+# поэтому корректная настройка requests критична
